@@ -51,26 +51,39 @@ model Category {
 }
 
 model Property {
-  id               String             @id @default(uuid())
-  title            String
-  description      String
-  location         String
-  images        String[] @default([])
-  pricePerMonth    Float
-  amenities        String[]
-  isAvailable      Boolean            @default(true)
+  id                  String             @id @default(uuid())
+  title               String
+  description         String
+  location            String
+  images              String[]           @default([])
+  pricePerMonth       Float
+  amenities           String[]
+  isAvailable         Boolean            @default(true)
 
-  landlordId       String
-  categoryId       String
+  // Apartment & Utility Details
+  sqft                Int?
+  beds                Int?
+  baths               Int?
+  balconies           Int?
+  drawingRooms        Int?
+  floorNumber         String?
+  hasLift             Boolean            @default(false)
+  serviceCharge       Float?             @default(0)
+  electricityBillInfo String?
+  waterBillInfo       String?
+  hasParking          Boolean            @default(false)
 
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+  landlordId          String
+  categoryId          String
 
-  landlord         User               @relation(fields: [landlordId], references: [id], onDelete: Cascade)
-  category         Category           @relation(fields: [categoryId], references: [id])
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
-  rentalRequests   RentalRequest[]
-  reviews          Review[]
+  landlord            User               @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+  category            Category           @relation(fields: [categoryId], references: [id])
+
+  rentalRequests      RentalRequest[]
+  reviews             Review[]
 }
 
 model RentalRequest {
@@ -124,3 +137,4 @@ model Review {
   tenant           User          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   property         Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 }
+

@@ -1,28 +1,25 @@
 import { Router } from "express";
-import { handleChat } from '../controllers/chat.controller';
-import { handleAISearch } from '../controllers/search.controller';
+import { handleChat } from "../controllers/chat.controller";
+import { handleAISearch } from "../controllers/search.controller";
+import { uploadPropertyImages } from "../middleware/multer";
 import {
   registerUser,
   loginUser,
 } from "../controllers/auth.controllers";
-
 import {
   createPaymentIntent,
   confirmPayment,
   getPaymentHistory,
 } from "../controllers/payment.controllers";
-
 import {
   authGuard,
   checkRole,
 } from "../middleware/auth";
-
 import {
   getAllProperties,
   getPropertyById,
   getAllCategories,
 } from "../controllers/property.controllers";
-
 import {
   createProperty,
   getLandlordProperties,
@@ -31,13 +28,11 @@ import {
   getLandlordRequests,
   handleRentalRequest,
 } from "../controllers/landlord.controller";
-
 import {
   submitRentalRequest,
   getMyRentalRequests,
   createReview,
 } from "../controllers/tenant.controller";
-
 import {
   getAllUsers,
   toggleUserStatus,
@@ -50,50 +45,26 @@ const router = Router();
 // ==========================================
 // PUBLIC
 // ==========================================
-
 router.get("/properties", getAllProperties);
-
 router.get("/properties/:id", getPropertyById);
-
 router.get("/categories", getAllCategories);
 
 // ==========================================
 // AUTH
 // ==========================================
-
 router.post("/auth/register", registerUser);
-
 router.post("/auth/login", loginUser);
 
 // ==========================================
 // TENANT
 // ==========================================
-
-router.post(
-  "/rentals",
-  authGuard,
-  checkRole("TENANT"),
-  submitRentalRequest
-);
-
-router.get(
-  "/rentals",
-  authGuard,
-  checkRole("TENANT"),
-  getMyRentalRequests
-);
-
-router.post(
-  "/reviews",
-  authGuard,
-  checkRole("TENANT"),
-  createReview
-);
+router.post("/rentals", authGuard, checkRole("TENANT"), submitRentalRequest);
+router.get("/rentals", authGuard, checkRole("TENANT"), getMyRentalRequests);
+router.post("/reviews", authGuard, checkRole("TENANT"), createReview);
 
 // ==========================================
 // LANDLORD
 // ==========================================
-
 router.get(
   "/landlord/properties",
   authGuard,
@@ -105,6 +76,7 @@ router.post(
   "/landlord/properties",
   authGuard,
   checkRole("LANDLORD"),
+  uploadPropertyImages.array("images", 10),
   createProperty
 );
 
@@ -139,7 +111,6 @@ router.patch(
 // ==========================================
 // PAYMENTS
 // ==========================================
-
 router.post(
   "/payments/create",
   authGuard,
@@ -147,14 +118,8 @@ router.post(
   createPaymentIntent
 );
 
-// router.post(
-//   "/payments/confirm",
-//   authGuard,
-//   checkRole("TENANT"),
-//   confirmPayment
-// );
 router.post(
-  "/payments/confirm/:transactionId", 
+  "/payments/confirm/:transactionId",
   authGuard,
   checkRole("TENANT"),
   confirmPayment
@@ -167,40 +132,14 @@ router.get(
   getPaymentHistory
 );
 
-// ==========================================
-// ADMIN
-// ==========================================
 
-router.get(
-  "/admin/users",
-  authGuard,
-  checkRole("ADMIN"),
-  getAllUsers
-);
+router.get("/admin/users", authGuard, checkRole("ADMIN"), getAllUsers);
+router.patch("/admin/users/:id", authGuard, checkRole("ADMIN"), toggleUserStatus);
+router.get("/admin/properties", authGuard, checkRole("ADMIN"), getAllPropertiesForAdmin);
+router.get("/admin/rentals", authGuard, checkRole("ADMIN"), getAllRentalsForAdmin);
 
-router.patch(
-  "/admin/users/:id",
-  authGuard,
-  checkRole("ADMIN"),
-  toggleUserStatus
-);
 
-router.get(
-  "/admin/properties",
-  authGuard,
-  checkRole("ADMIN"),
-  getAllPropertiesForAdmin
-);
-
-router.get(
-  "/admin/rentals",
-  authGuard,
-  checkRole("ADMIN"),
-  getAllRentalsForAdmin
-);
-
-router.post('/chat', handleChat);
-
-router.post('/ai-search', handleAISearch);
+router.post("/chat", handleChat);
+router.post("/ai-search", handleAISearch);
 
 export default router;
