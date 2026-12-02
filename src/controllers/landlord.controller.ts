@@ -2,6 +2,8 @@ import { Response, NextFunction } from "express";
 import { AuthRequest } from "../middleware/auth";
 import { prisma } from "../config/prisma";
 import { sendResponse } from "../utils/sendResponse";
+import cloudinary from "../config/cloudinary";
+import type { UploadApiResponse } from "cloudinary";
 
 const parseAmenities = (amenities: unknown): string[] => {
   if (!amenities) return [];
@@ -52,13 +54,158 @@ const parseBoolean = (value: unknown, defaultValue = false): boolean => {
   return String(value).toLowerCase() === "true";
 };
 
+// export const createProperty = async (
+//   req: AuthRequest,
+//   res: Response,
+//   next: NextFunction
+// ) => {
+//   try {
+//     const body = req.body || {};
+//     const {
+//       title,
+//       description,
+//       location,
+//       pricePerMonth,
+//       amenities,
+//       categoryId,
+//       sqft,
+//       beds,
+//       baths,
+//       balconies,
+//       drawingRooms,
+//       floorNumber,
+//       totalFloors,
+//       hasLift,
+//       serviceCharge,
+//       electricityBillInfo,
+//       waterBillInfo,
+//       hasParking,
+//       isAvailable,
+//     } = body;
+
+//     const landlordId = req.user!.id;
+
+//     if (!title || !description || !location || !pricePerMonth || !categoryId) {
+//       res.status(400);
+//       throw new Error("Please provide all required property information.");
+//     }
+
+//     const rent = Number(pricePerMonth);
+//     if (!Number.isFinite(rent) || rent <= 0) {
+//       res.status(400);
+//       throw new Error("Invalid monthly rent.");
+//     }
+
+//     const files = req.files as Express.Multer.File[] | undefined;
+//     const propertyImages = (files || []).map((file) => {
+//       const filePath = (file as Express.Multer.File & { path?: string }).path;
+//       if (filePath && filePath.startsWith("http")) {
+//         return filePath;
+//       }
+//       return `/uploads/properties/${file.filename}`;
+//     });
+
+//     if (propertyImages.length === 0) {
+//       res.status(400);
+//       throw new Error("Please upload at least one property image.");
+//     }
+
+//     const category = await prisma.category.findUnique({
+//       where: { id: String(categoryId) },
+//     });
+
+//     if (!category) {
+//       res.status(404);
+//       throw new Error("Selected category not found.");
+//     }
+
+//     const property = await prisma.property.create({
+//       data: {
+//         title: String(title).trim(),
+//         description: String(description).trim(),
+//         location: String(location).trim(),
+//         pricePerMonth: rent,
+//         amenities: parseAmenities(amenities),
+//         images: propertyImages,
+//         sqft: parseOptionalInt(sqft),
+//         beds: parseOptionalInt(beds),
+//         baths: parseOptionalInt(baths),
+//         balconies: parseOptionalInt(balconies),
+//         drawingRooms: parseOptionalInt(drawingRooms),
+//         floorNumber: floorNumber ? String(floorNumber).trim() : null,
+//         totalFloors: parseOptionalInt(totalFloors),
+//         hasLift: parseBoolean(hasLift, false),
+//         hasParking: parseBoolean(hasParking, false),
+//         serviceCharge: parseOptionalFloat(serviceCharge, 0),
+//         electricityBillInfo: electricityBillInfo
+//           ? String(electricityBillInfo).trim()
+//           : null,
+//         waterBillInfo: waterBillInfo ? String(waterBillInfo).trim() : null,
+//         isAvailable: parseBoolean(isAvailable, true),
+//         categoryId: String(categoryId),
+//         landlordId,
+//       },
+//       include: {
+//         category: true,
+//         landlord: {
+//           select: {
+//             id: true,
+//             name: true,
+//             email: true,
+//           },
+//         },
+//       },
+//     });
+
+//     sendResponse(res, {
+//       statusCode: 201,
+//       success: true,
+//       message: "Property created successfully!",
+//       data: property,
+//     });
+//   } catch (error) {
+//     next(error);
+//   }
+// };
+
+
+
+const uploadBufferToCloudinary = (
+  buffer: Buffer
+): Promise<UploadApiResponse> => {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder: "rentnest/properties",
+        resource_type: "image",
+      },
+      (error, result) => {
+        if (error) {
+          return reject(error);
+        }
+
+        if (!result) {
+          return reject(new Error("Cloudinary upload failed."));
+        }
+
+        resolve(result);
+      }
+    );
+
+    uploadStream.end(buffer);
+  });
+};
+
 export const createProperty = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
 ) => {
+  const uploadedImages: UploadApiResponse[] = [];
+
   try {
     const body = req.body || {};
+
     const {
       title,
       description,
@@ -83,33 +230,43 @@ export const createProperty = async (
 
     const landlordId = req.user!.id;
 
-    if (!title || !description || !location || !pricePerMonth || !categoryId) {
+    // Required field validation
+    if (
+      !title ||
+      !description ||
+      !location ||
+      !pricePerMonth ||
+      !categoryId
+    ) {
       res.status(400);
-      throw new Error("Please provide all required property information.");
+      throw new Error(
+        "Please provide all required property information."
+      );
     }
 
+    // Monthly rent validation
     const rent = Number(pricePerMonth);
+
     if (!Number.isFinite(rent) || rent <= 0) {
       res.status(400);
       throw new Error("Invalid monthly rent.");
     }
 
-    const files = req.files as Express.Multer.File[] | undefined;
-    const propertyImages = (files || []).map((file) => {
-      const filePath = (file as Express.Multer.File & { path?: string }).path;
-      if (filePath && filePath.startsWith("http")) {
-        return filePath;
-      }
-      return `/uploads/properties/${file.filename}`;
-    });
+    // Get uploaded files from Multer
+    const files = (req.files as Express.Multer.File[]) || [];
 
-    if (propertyImages.length === 0) {
+    if (files.length === 0) {
       res.status(400);
-      throw new Error("Please upload at least one property image.");
+      throw new Error(
+        "Please upload at least one property image."
+      );
     }
 
+    // Validate category
     const category = await prisma.category.findUnique({
-      where: { id: String(categoryId) },
+      where: {
+        id: String(categoryId),
+      },
     });
 
     if (!category) {
@@ -117,34 +274,78 @@ export const createProperty = async (
       throw new Error("Selected category not found.");
     }
 
+    // Upload images to Cloudinary
+    for (const file of files) {
+      const uploadedImage = await uploadBufferToCloudinary(
+        file.buffer
+      );
+
+      uploadedImages.push(uploadedImage);
+    }
+
+    // Get Cloudinary secure URLs
+    const propertyImages = uploadedImages.map(
+      (image) => image.secure_url
+    );
+
+    // Create property in database
     const property = await prisma.property.create({
       data: {
         title: String(title).trim(),
+
         description: String(description).trim(),
+
         location: String(location).trim(),
+
         pricePerMonth: rent,
+
         amenities: parseAmenities(amenities),
+
         images: propertyImages,
+
         sqft: parseOptionalInt(sqft),
+
         beds: parseOptionalInt(beds),
+
         baths: parseOptionalInt(baths),
+
         balconies: parseOptionalInt(balconies),
+
         drawingRooms: parseOptionalInt(drawingRooms),
-        floorNumber: floorNumber ? String(floorNumber).trim() : null,
+
+        floorNumber: floorNumber
+          ? String(floorNumber).trim()
+          : null,
+
         totalFloors: parseOptionalInt(totalFloors),
+
         hasLift: parseBoolean(hasLift, false),
+
         hasParking: parseBoolean(hasParking, false),
-        serviceCharge: parseOptionalFloat(serviceCharge, 0),
+
+        serviceCharge: parseOptionalFloat(
+          serviceCharge,
+          0
+        ),
+
         electricityBillInfo: electricityBillInfo
           ? String(electricityBillInfo).trim()
           : null,
-        waterBillInfo: waterBillInfo ? String(waterBillInfo).trim() : null,
+
+        waterBillInfo: waterBillInfo
+          ? String(waterBillInfo).trim()
+          : null,
+
         isAvailable: parseBoolean(isAvailable, true),
+
         categoryId: String(categoryId),
+
         landlordId,
       },
+
       include: {
         category: true,
+
         landlord: {
           select: {
             id: true,
@@ -155,13 +356,24 @@ export const createProperty = async (
       },
     });
 
-    sendResponse(res, {
+    // Success response
+    return sendResponse(res, {
       statusCode: 201,
       success: true,
       message: "Property created successfully!",
       data: property,
     });
+
   } catch (error) {
+    // Delete uploaded Cloudinary images if database creation fails
+    if (uploadedImages.length > 0) {
+      await Promise.allSettled(
+        uploadedImages.map((image) =>
+          cloudinary.uploader.destroy(image.public_id)
+        )
+      );
+    }
+
     next(error);
   }
 };
